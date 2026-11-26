@@ -1,0 +1,292 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>How Far Can I Go</title>
+<link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
+<link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* VOICE: practical road-atlas tool, calm and exact
+   IDEA: a folded road map with a planner's card clipped to it
+   PICTURE: the live map with nested reach bands, full bleed
+   COLOUR and TYPE: deep green card, white, lime-white, coral for warnings; Inter Tight + Inter
+   LAYOUT: map fills screen; card at left on desktop, bottom sheet on phones */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1a17);--ink:light-dark(#10201b,#e9f2ee);--card:#00463c;--cardink:#ffffff;--lime:#e6f5c8;--coral:#ff6f59;--line:rgba(255,255,255,.18)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+#map{position:fixed;inset:0;z-index:1}
+.card{position:fixed;z-index:1001;top:16px;left:16px;width:360px;max-height:calc(100% - 32px);overflow:auto;background:var(--card);color:var(--cardink);border-radius:18px;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
+h1{font:700 30px/1.05 "Inter Tight",Inter,sans-serif;margin:0 0 4px;text-wrap:balance}
+.sub{margin:0 0 16px;color:var(--lime);font-size:14px}
+label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px;color:var(--lime)}
+.row{display:flex;gap:8px}
+input,select,button{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;padding:0 12px}
+select option{color:#000}
+input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+#q{flex:1}
+.modes{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:6px}
+.mode{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;font-size:12px;cursor:pointer}
+.mode svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.mode[aria-pressed=true]{background:var(--lime);color:var(--card);border-color:var(--lime);font-weight:600}
+#amt{width:100px}#unit{flex:1}
+.go{width:100%;margin-top:16px;background:var(--lime);color:var(--card);font-weight:700;border:0;cursor:pointer}
+.go:disabled{opacity:.6;cursor:wait}
+.ghost{cursor:pointer;white-space:nowrap}
+.est{display:none}.est.on{display:block}
+.note{font-size:13px;color:var(--lime);margin:10px 0 0}
+#status{margin-top:14px;font-size:14px;min-height:1.5em}
+#status.err{color:var(--coral);font-weight:600}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+.stat{border-top:1px solid var(--line);padding-top:8px}
+.stat b{display:block;font:700 24px/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.stat span{font-size:13px;color:var(--lime)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:13px}
+.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px}
+.hits{margin-top:10px;font-size:14px;max-height:160px;overflow:auto}
+.hits div{padding:4px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
+.hits div span:last-child{white-space:nowrap;color:var(--lime)}
+#toggle{display:none}
+.leaflet-container{font:inherit}.leaflet-control-attribution{font-size:11px}
+#blocked{display:none;position:fixed;z-index:1002;top:12px;left:12px;right:12px;max-width:520px;margin:auto;background:#ff6f59;color:#1a0d0a;padding:12px 14px;border-radius:12px;font-size:15px;font-weight:500;box-shadow:0 8px 30px rgba(0,0,0,.3)}#blocked.on{display:block}
+@media(max-width:600px){
+ .card{top:auto;bottom:0;left:0;width:100%;border-radius:18px 18px 0 0;max-height:62%;padding:14px 16px 90px}
+ .card.min .body{display:none}
+ #toggle{display:block;position:absolute;right:12px;top:12px;min-height:36px;font-size:14px}
+ h1{font-size:24px;padding-right:80px}
+}
+@media(prefers-reduced-motion:no-preference){.band{animation:fade .5s ease}@keyframes fade{from{opacity:0}to{opacity:1}}}
+</style>
+</head>
+<body>
+<div id="map" aria-label="Map"></div>
+<div id="blocked" role="alert">Map data can't load here. This viewer blocks internet access (the Claude app's file preview does). Open the file in Safari, Chrome or Firefox from a web address instead.</div>
+<section class="card" id="card">
+ <button id="toggle" class="ghost" aria-expanded="true">Hide</button>
+ <h1>How far can I go?</h1>
+ <p class="sub">Tap the map or search to set a start point.</p>
+ <div class="body">
+  <form id="search" class="row"><input id="q" placeholder="Address, city or place" autocomplete="off" aria-label="Search for a start point"><button class="ghost" type="submit">Find</button></form>
+  <div class="row" style="margin-top:8px"><button id="locate" class="ghost" type="button" style="flex:1">Use my location</button></div>
+  <label>Travel by</label>
+  <div class="modes" id="modes"></div>
+  <label for="amt">How far</label>
+  <div class="row"><input id="amt" type="number" min="1" step="any" value="30" inputmode="decimal"><select id="unit"><option value="min">minutes</option><option value="hr">hours</option><option value="mi">miles</option><option value="km">kilometers</option></select></div>
+  <div class="est" id="est">
+   <label for="spd">Average speed (mph)</label>
+   <div class="row"><input id="spd" type="number" min="5" step="any" style="flex:1"><input id="ovh" type="number" min="0" step="any" style="flex:1" aria-label="Overhead minutes"></div>
+   <p class="note" id="estnote"></p>
+  </div>
+  <div class="est" id="traf">
+   <label for="tmode">Traffic (car, drive time)</label>
+   <select id="tmode" style="width:100%"><option value="off">Off: typical speeds, no traffic</option><option value="tt">Real traffic (TomTom)</option></select>
+   <div id="ttbox" style="display:none">
+    <label for="tpw">Traffic password</label>
+    <div class="row"><input id="tpw" type="password" autocomplete="current-password" placeholder="Unlocks the built-in TomTom key" style="flex:1"><button id="tunlock" class="ghost" type="button">Unlock</button></div>
+    <label style="display:flex;align-items:center;gap:8px;color:#fff;font-weight:500"><input id="tremember" type="checkbox" checked style="min-height:20px;width:20px">Remember on this device</label>
+    <p class="note" id="tstate">Locked.</p>
+    <details style="margin-top:6px"><summary style="cursor:pointer;color:var(--lime);font-size:13px">Use a different TomTom key instead</summary><input id="tkey" type="password" autocomplete="off" placeholder="Paste a TomTom API key" style="width:100%;margin-top:8px"></details>
+    <label for="tdep">Leave at</label>
+    <div class="row"><select id="tdep" style="flex:1"><option value="now">Now (live traffic)</option><option value="at">Pick a time</option></select></div>
+    <input id="twhen" type="datetime-local" style="width:100%;margin-top:8px;display:none" aria-label="Departure date and time">
+       </div>
+  </div>
+  <button class="go" id="go" type="button">Show where I can go</button>
+  <div id="status" role="status"></div>
+  <div id="out"></div>
+ </div>
+</section>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/Turf.js/6.5.0/turf.min.js"></script>
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TT_ENC={"s": "vyk2Zg87KLYVHYgnPkdnnA==", "iv": "NSEmwF6DxsQWSidf", "ct": "D14qzg0Gx2Ik9gk9rI5i6jVX3/9CNs8nDwhdHiE8/ordFTBmriYKtk6NORTZcSSq", "it": 600000};let ttKey='';
+const VAL='https://valhalla1.openstreetmap.de/isochrone';
+const OVP='https://overpass-api.de/api/interpreter';
+const CAP_MIN=100, CAP_KM=100; // per-request limits of the public Valhalla server
+const MODES=[
+ {id:'car',name:'Car',costing:'auto',icon:'<path d="M3 13l2-5a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 5v4h-2M5 17H3v-4h18"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>'},
+ {id:'train',name:'Train',est:true,spd:50,ovh:20,icon:'<rect x="5" y="3" width="14" height="14" rx="3"/><path d="M5 11h14M8 21l2-4M16 21l-2-4"/><circle cx="9" cy="14" r=".5"/><circle cx="15" cy="14" r=".5"/>'},
+ {id:'plane',name:'Plane',est:true,spd:450,ovh:150,icon:'<path d="M10 3h1.5l4 8H21a1.5 1.5 0 0 1 0 3h-5.5l-4 8H10l2-8H7l-2 2H3l1.5-3.5L3 9h2l2 2h5z"/>'},
+ {id:'bike',name:'Bike',costing:'bicycle',icon:'<circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M6 16l4-8h5l3 8M10 8l3 8M14 5h3"/>'},
+ {id:'walk',name:'Walk',costing:'pedestrian',icon:'<circle cx="13" cy="4" r="2"/><path d="M11 21l2-6-3-3 1-5 4 3 3 1M10 12l-2 3-3 1"/>'}
+];
+let tileErr=0,mode='car', start=null, marker=null, layers=L.layerGroup(), busy=false;
+const RING=['#0b7a64','#2aa37f','#7cc98f','#c9e8a6'];
+
+const map=L.map('map',{zoomControl:false}).setView([39.5,-98.35],4);
+L.control.zoom({position:'topright'}).addTo(map);
+if(innerWidth<=600)map.attributionControl.setPosition('topleft');
+const ATTR=' · Routing <a href="https://valhalla.github.io/valhalla/">Valhalla</a>/FOSSGIS';
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'+ATTR});
+const esri=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri · Data &copy; OpenStreetMap contributors'+ATTR});
+let base=osm,osmOk=false,osmErr=0;
+osm.on('tileload',()=>{osmOk=true;$('blocked').classList.remove('on')}).on('tileerror',()=>{if(!osmOk&&++osmErr>=3&&base===osm){map.removeLayer(osm);base=esri.addTo(map)}});
+esri.on('tileload',()=>$('blocked').classList.remove('on')).on('tileerror',()=>{if(++tileErr>=4)$('blocked').classList.add('on')});
+osm.addTo(map);
+layers.addTo(map);
+
+$('modes').innerHTML=MODES.map(m=>`<button type="button" class="mode" data-m="${m.id}" aria-pressed="${m.id===mode}"><svg viewBox="0 0 24 24">${m.icon}</svg>${m.name}</button>`).join('');
+$('modes').addEventListener('click',e=>{const b=e.target.closest('.mode');if(!b)return;mode=b.dataset.m;for(const x of document.querySelectorAll('.mode'))x.setAttribute('aria-pressed',x===b);syncEst();save()});
+function syncEst(){const m=MODES.find(x=>x.id===mode);$('traf').classList.toggle('on',mode==='car');$('ttbox').style.display=$('tmode').value==='tt'?'block':'none';$('twhen').style.display=$('tdep').value==='at'?'block':'none';$('est').classList.toggle('on',!!m.est);
+ if(m.est){$('spd').value=load('spd_'+mode)||m.spd;$('ovh').value=load('ovh_'+mode)??m.ovh;
+  $('estnote').textContent=mode==='plane'?'Estimate. Second box: minutes lost to getting to the airport, security, boarding and landing. No free flight schedule data exists, so the area is a straight-line range; airports with commercial codes inside it are listed.':'Estimate. Second box: minutes to reach and wait at a station. No free live timetable data exists, so the area is a straight-line range; rail stations inside it are listed.';}}
+function load(k){try{return localStorage.getItem('reach_'+k)}catch(e){return null}}
+function save(){try{localStorage.setItem('reach_mode',mode);localStorage.setItem('reach_amt',$('amt').value);localStorage.setItem('reach_unit',$('unit').value);const m=MODES.find(x=>x.id===mode);if(m.est){localStorage.setItem('reach_spd_'+mode,$('spd').value);localStorage.setItem('reach_ovh_'+mode,$('ovh').value)}localStorage.setItem('reach_tmode',$('tmode').value);localStorage.setItem('reach_tkey',$('tkey').value.trim());if(start)localStorage.setItem('reach_start',JSON.stringify(start))}catch(e){}}
+for(const id of ['amt','unit','spd','ovh'])$(id).addEventListener('change',save);
+for(const id of ['tmode','tdep'])$(id).addEventListener('change',()=>{syncEst();save()});
+$('tkey').addEventListener('change',save);
+
+function setStart(lat,lon,label,fly){start={lat:+lat,lon:+lon,label:label||`${(+lat).toFixed(4)}, ${(+lon).toFixed(4)}`};
+ if(marker)marker.setLatLng([start.lat,start.lon]);else{marker=L.marker([start.lat,start.lon],{draggable:true}).addTo(map);marker.on('dragend',()=>{const p=marker.getLatLng();setStart(p.lat,p.lng,null,false)})}
+ marker.bindTooltip(esc(start.label));if(fly)map.setView([start.lat,start.lon],11);
+ msg(`Start: ${start.label}`);save()}
+map.on('click',e=>{if(!busy)setStart(e.latlng.lat,e.latlng.lng,null,false)});
+$('search').addEventListener('submit',async e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;msg('Searching…');
+ try{const r=await fetch('https://photon.komoot.io/api/?limit=1&q='+encodeURIComponent(q));const j=await r.json();const f=j.features&&j.features[0];if(!f)return msg('No match for that place.',1);
+  const p=f.properties;setStart(f.geometry.coordinates[1],f.geometry.coordinates[0],[p.name,p.city,p.state,p.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', '),true)}catch(err){msg('Search couldn\'t reach the internet. If the map is blank too, this viewer is blocking connections.',1)}});
+$('locate').addEventListener('click',()=>{if(!navigator.geolocation)return msg('Location not available in this browser.',1);msg('Finding you…');
+ navigator.geolocation.getCurrentPosition(p=>setStart(p.coords.latitude,p.coords.longitude,'My location',true),()=>msg('Location permission was refused.',1),{enableHighAccuracy:true,timeout:15000})});
+$('toggle').addEventListener('click',()=>{const c=$('card');c.classList.toggle('min');const m=c.classList.contains('min');$('toggle').textContent=m?'Show':'Hide';$('toggle').setAttribute('aria-expanded',!m)});
+
+async function unlock(pw,quiet){
+ try{const d=x=>Uint8Array.from(atob(x),c=>c.charCodeAt(0));
+  const base=await crypto.subtle.importKey('raw',new TextEncoder().encode(pw),'PBKDF2',false,['deriveKey']);
+  const k=await crypto.subtle.deriveKey({name:'PBKDF2',salt:d(TT_ENC.s),iterations:TT_ENC.it,hash:'SHA-256'},base,{name:'AES-GCM',length:256},false,['decrypt']);
+  ttKey=new TextDecoder().decode(await crypto.subtle.decrypt({name:'AES-GCM',iv:d(TT_ENC.iv)},k,d(TT_ENC.ct)));
+  $('tstate').textContent='Unlocked. Real traffic is ready.';$('tpw').value='';
+  try{if(quiet||$('tremember').checked)localStorage.setItem('reach_tpw',pw);else localStorage.removeItem('reach_tpw')}catch(e){}
+ }catch(e){ttKey='';$('tstate').textContent=quiet?'Locked.':'Wrong password. Try again.';try{if(quiet)localStorage.removeItem('reach_tpw')}catch(_){}}}
+$('tunlock').addEventListener('click',()=>{const p=$('tpw').value;if(p){$('tstate').textContent='Checking…';unlock(p.trim(),false)}});
+$('tpw').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('tunlock').click()}});
+function msg(t,err){$('status').textContent=t;$('status').className=err?'err':''}
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+async function iso(lat,lon,costing,contours){
+ const body={locations:[{lat,lon}],costing,contours,polygons:true,denoise:0.25,generalize:80};
+ for(let t=0;t<3;t++){const r=await fetch(VAL+'?json='+encodeURIComponent(JSON.stringify(body)));
+  if(r.status===429){await sleep(1500*(t+1));continue}
+  const j=await r.json();if(!r.ok||j.error)throw new Error(j.error||('Routing error '+r.status));return j.features}
+ throw new Error('Routing server is busy. Try again in a minute.')}
+const toPoly=f=>f.geometry.type==='Polygon'?turf.polygon(f.geometry.coordinates):f.geometry.type==='MultiPolygon'?turf.multiPolygon(f.geometry.coordinates):turf.polygon([f.geometry.coordinates]);
+function edgePoints(feat,n){const c=[start.lon,start.lat],best=[];
+ turf.coordEach(feat,p=>{const b=(turf.bearing(c,p)+360)%360,k=Math.floor(b/(360/n)),d=turf.distance(c,p);if(!best[k]||d>best[k].d)best[k]={p,d}});
+ return best.filter(Boolean).map(x=>x.p)}
+
+$('go').addEventListener('click',run);
+async function run(){
+ if(!start)return msg('Set a start point first: tap the map or search.',1);
+ const amt=parseFloat($('amt').value),unit=$('unit').value;if(!(amt>0))return msg('Enter how far as a number above zero.',1);
+ const m=MODES.find(x=>x.id===mode),isTime=unit==='min'||unit==='hr';
+ const total=isTime?(unit==='hr'?amt*60:amt):(unit==='mi'?amt*1.609344:amt);
+ busy=true;$('go').disabled=true;layers.clearLayers();$('out').innerHTML='';save();
+ try{m.est?await estimate(m,isTime,total):await roads(m,isTime,total)}catch(err){msg(err.message||String(err),1)}
+ busy=false;$('go').disabled=false}
+
+async function roads(m,isTime,total){
+ if(mode==='car'&&isTime&&$('tmode').value==='tt')return await tomtom(total);
+ if(total<=(isTime?CAP_MIN:CAP_KM)){try{return await valhalla(m,isTime,total)}catch(e){msg('Detailed router unavailable, switching method…')}}
+ return await rays(m,isTime,total)}
+
+async function tomtom(total){
+ const key=$('tkey').value.trim()||ttKey;if(!key)throw new Error('Enter the traffic password above (or set Traffic to Off) first.');
+ let dep='now';
+ if($('tdep').value==='at'){const v=$('twhen').value;if(!v)throw new Error('Pick a departure date and time.');if(new Date(v)<new Date())throw new Error('Departure time must be in the future.');dep=v.length===16?v+':00':v}
+ const fr=[1,.75,.5,.25],out=[];
+ for(let i=0;i<fr.length;i++){msg(`Getting traffic-based reach from TomTom… ${i+1} of 4`);
+  const u=`https://api.tomtom.com/routing/1/calculateReachableRange/${start.lat},${start.lon}/json?key=${encodeURIComponent(key)}&timeBudgetInSec=${Math.round(total*60*fr[i])}&traffic=true&departAt=${encodeURIComponent(dep)}&travelMode=car&routeType=fastest`;
+  const r=await fetch(u);let j={};try{j=await r.json()}catch(e){}
+  if(r.status===403||r.status===401)throw new Error('TomTom rejected the API key. Check it was copied fully.');
+  if(r.status===429)throw new Error('TomTom rate limit hit. Wait a moment and try again.');
+  if(!r.ok)throw new Error('TomTom error: '+((j.error&&j.error.description)||j.detailedError?.message||r.status));
+  const b=j.reachableRange.boundary.map(p=>[p.longitude,p.latitude]);out.push(turf.polygon([[...b,b[0]]]))}
+ draw(out,fr.map(f=>fmtT(total*f)));
+ msg(`Done. Includes ${dep==='now'?'current live traffic':'predicted traffic for '+new Date(dep).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}, road closures and roadworks.`)}
+
+async function valhalla(m,isTime,total){
+ const key=isTime?'time':'distance',steps=[.25,.5,.75,1].map(f=>+(total*f).toFixed(2));
+ msg('Routing along real roads…');
+ const feats=await iso(start.lat,start.lon,m.costing,steps.map(v=>({[key]:v})));
+ const rings=feats.map(toPoly).sort((a,b)=>turf.area(b)-turf.area(a));
+ draw(rings,steps.slice().reverse().map(v=>isTime?fmtT(v):fmtD(v)));
+ msg('Done. Bands follow real roads at normal speeds, without live traffic.')}
+
+// Long range: real road routes from the start to a ring of sample points, then trace the farthest reachable point on each bearing.
+const OSRM={car:['https://routing.openstreetmap.de/routed-car','https://router.project-osrm.org'],bike:['https://routing.openstreetmap.de/routed-bike'],walk:['https://routing.openstreetmap.de/routed-foot']};
+const VMAX={car:80,bike:22,walk:4.5};// mph, generous straight-line ceilings
+async function table(pts){
+ const coords=[[start.lon,start.lat],...pts].map(p=>p[0].toFixed(5)+','+p[1].toFixed(5)).join(';');
+ let lastErr;
+ for(const host of OSRM[mode]){for(let t=0;t<3;t++){
+  try{const r=await fetch(`${host}/table/v1/driving/${coords}?sources=0&annotations=duration,distance`);
+   if(r.status===429){await sleep(1500*(t+1));continue}
+   const j=await r.json();if(j.code!=='Ok')throw new Error(j.message||j.code);
+   return pts.map((p,i)=>({t:j.durations[0][i+1],d:j.distances[0][i+1],snap:j.destinations[i+1].distance}))}
+  catch(e){lastErr=e;break}}}
+ throw new Error('Long-range routing failed: '+(lastErr?lastErr.message:'servers busy')+'. Try again shortly.')}
+
+async function rays(m,isTime,total){
+ const limit=isTime?total*60:total*1000;// seconds or meters
+ let rmax=isTime?total/60*VMAX[mode]*1.609344:total;// km straight-line ceiling
+ rmax=Math.min(rmax,2500);
+ const NB=40,NR=12,c=[start.lon,start.lat],pts=[],meta=[];
+ for(let b=0;b<NB;b++)for(let k=1;k<=NR;k++){const r=rmax*k/NR;pts.push(turf.destination(c,r,b*360/NB).geometry.coordinates);meta.push({b,r})}
+ const res=[],BATCH=60;
+ for(let i=0;i<pts.length;i+=BATCH){msg(`Checking real road routes… ${Math.min(100,Math.round(i/pts.length*100))}%`);
+  if(i)await sleep(1100);res.push(...await table(pts.slice(i,i+BATCH)))}
+ const val=x=>isTime?x.t:x.d;
+ const fr=[.25,.5,.75,1],rings=fr.map(()=>[]);
+ for(let b=0;b<NB;b++){
+  const row=[{r:0,v:0}];
+  for(let k=0;k<NR;k++){const x=res[b*NR+k];if(x.t==null||x.d==null)continue;if(x.snap>Math.max(8000,rmax*1000/NR*.4))continue;row.push({r:meta[b*NR+k].r,v:val(x)})}
+  fr.forEach((f,fi)=>{const lim=limit*f;let best=0;
+   for(let k=1;k<row.length;k++){const p=row[k-1],q=row[k];
+    if(q.v<=lim)best=Math.max(best,q.r);
+    else if(p.v<=lim&&q.v>p.v)best=Math.max(best,p.r+(q.r-p.r)*(lim-p.v)/(q.v-p.v))}
+   if(best===0)best=Math.min(rmax/NR*.3,isTime?lim/3600*VMAX[mode]*1.6:lim/1000);
+   rings[fi].push(turf.destination(c,best,b*360/NB).geometry.coordinates)})}
+ const polys=rings.map(r=>turf.polygon([[...r,r[0]]])).reverse();
+ draw(polys,fr.slice().reverse().map(f=>isTime?fmtT(total*f):fmtD(total*1000*f/1000)));
+ msg(`Done. Traced from real road routes to ${pts.length} points around you, so edges are smoothed between sample bearings. Normal speeds, no live traffic.`)}
+
+function draw(rings,lab){
+ rings.forEach((p,i)=>L.geoJSON(p,{style:{color:RING[i],weight:i?1:2.5,fillColor:RING[i],fillOpacity:.22,className:'band'}}).bindTooltip(esc(lab[i])).addTo(layers));
+ map.fitBounds(L.geoJSON(rings[0]).getBounds(),{padding:[30,30]});
+ const far=Math.max(...turf.coordAll(rings[0]).map(p=>turf.distance([start.lon,start.lat],p)));
+ stats(turf.area(rings[0])/1e6,far,lab,false)}
+
+async function estimate(m,isTime,total){
+ const spd=parseFloat($('spd').value)||m.spd,ovh=Math.max(0,parseFloat($('ovh').value)||0);
+ const km=isTime?Math.max(0,(total-ovh)/60)*spd*1.609344:total;
+ if(km<=0){layers.clearLayers();return msg(`That's less than the ${ovh} minutes of overhead, so you'd still be getting to the ${mode==='plane'?'airport':'station'}.`,1)}
+ const c=L.circle([start.lat,start.lon],{radius:km*1000,color:RING[0],weight:2.5,fillColor:RING[1],fillOpacity:.15,dashArray:'6 6',className:'band'}).addTo(layers);
+ map.fitBounds(c.getBounds(),{padding:[30,30]});
+ stats(Math.PI*km*km,km,null,false);
+ msg('Finding '+(mode==='plane'?'airports':'stations')+' in range…');
+ const qk=mode==='train'?Math.min(km,300):km,b=c.getBounds(),bb=[b.getSouth(),b.getWest(),b.getNorth(),b.getEast()].map(v=>v.toFixed(4)).join(',');
+ const ql=mode==='plane'?`[out:json][timeout:40];nwr["aeroway"="aerodrome"]["iata"](${bb});out center 800;`:`[out:json][timeout:40];node["railway"="station"]["name"](around:${Math.round(qk*1000)},${start.lat},${start.lon});out 600;`;
+ try{const r=await fetch(OVP+'?data='+encodeURIComponent(ql));const j=await r.json();
+  const hits=j.elements.map(e=>{const la=e.lat??e.center?.lat,lo=e.lon??e.center?.lon;return{n:e.tags.name||e.tags.iata,code:e.tags.iata,la,lo,d:turf.distance([start.lon,start.lat],[lo,la])}}).filter(h=>h.la!=null&&h.d<=km).sort((a,b)=>a.d-b.d);
+  hits.slice(0,400).forEach(h=>L.circleMarker([h.la,h.lo],{radius:mode==='plane'?6:4,color:'#00463c',weight:2,fillColor:'#ff6f59',fillOpacity:.9}).bindTooltip(esc(h.n+(h.code?` (${h.code})`:''))).addTo(layers));
+  $('out').insertAdjacentHTML('beforeend',`<label>${hits.length} ${mode==='plane'?'airports with airline codes':'named stations'} in range${mode==='train'&&km>300?' (searched first 300 km)':''}</label><div class="hits">${hits.slice(0,60).map(h=>`<div><span>${esc(h.n)}${h.code?' · '+esc(h.code):''}</span><span>${fmtD(h.d)}</span></div>`).join('')||'<div><span>None found</span><span></span></div>'}</div>`);
+  msg('Done. Straight-line estimate; real trips depend on schedules and connections.')}catch(e){msg('Range drawn, but the station/airport lookup timed out. Try again or a smaller range.',1)}}
+
+function fmtT(min){return min>=60?`${+(min/60).toFixed(min%60?1:0)} hr`:`${Math.round(min)} min`}
+function fmtD(km){const mi=$('unit').value==='km'?null:km/1.609344;return mi==null?`${km<10?km.toFixed(1):Math.round(km)} km`:`${mi<10?mi.toFixed(1):Math.round(mi)} mi`}
+function stats(km2,farKm,lab,ext){const metric=$('unit').value==='km',a=metric?km2:km2/2.58999;
+ $('out').innerHTML=`<div class="stats"><div class="stat"><b>${a>=1000?Math.round(a).toLocaleString():a.toFixed(1)}</b><span>sq ${metric?'km':'mi'} reachable</span></div><div class="stat"><b>${fmtD(farKm)}</b><span>farthest point, straight line</span></div></div>`+
+ (lab?`<div class="legend">${lab.slice().reverse().map((l,i,arr)=>`<span><i style="background:${RING[arr.length-1-i]}"></i>${esc(l)}</span>`).join('')}</div>`:'')}
+
+// restore last session
+const sm=load('mode');if(sm&&MODES.some(m=>m.id===sm)){mode=sm;for(const x of document.querySelectorAll('.mode'))x.setAttribute('aria-pressed',x.dataset.m===mode)}
+if(load('amt'))$('amt').value=load('amt');if(load('unit'))$('unit').value=load('unit');
+$('tmode').value=load('tmode')||'tt';$('tkey').value=load('tkey')||'';{const p=load('tpw');if(p)unlock(p,true)}
+syncEst();
+try{const s=JSON.parse(load('start'));if(s&&isFinite(s.lat))setStart(s.lat,s.lon,s.label,true)}catch(e){}
+}
+</script>
+</body>
+</html>
