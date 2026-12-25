@@ -37,13 +37,16 @@ button{cursor:pointer}
 .mode svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
 .tools{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:rgba(255,255,255,.08);border-radius:12px;padding:3px}
 .tools button{border:0;background:none;font-size:15px;padding:0 4px;min-height:38px;border-radius:9px}
-#amt{width:74px;text-align:center}
-#unit{flex:1}
+#amt{width:60px;text-align:center;padding:0 6px}
+#unit{flex:1;padding:0 6px}
 #go{background:var(--lime);color:var(--card);border:0;font-weight:700;padding:0 16px;white-space:nowrap}
 #go:disabled{opacity:.6}
+.more{display:inline-flex;align-items:center;gap:6px;flex:none;padding:0 10px;font-weight:600}.more svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round}
+#drawBar .more{flex:none;font-size:16px}
+.welcome ul{margin:8px 0 0;padding:0;list-style:none;display:grid;gap:6px}.welcome li{display:flex;gap:10px;align-items:baseline;font-size:15px}.welcome li::before{content:'';flex:none;width:8px;height:8px;border-radius:50%;background:var(--coral);transform:translateY(-1px)}
 .icon{width:44px;padding:0;display:grid;place-items:center;flex:none}
 .icon svg{width:22px;height:22px;fill:currentColor}
-#drawBar{display:none}#drawBar button{flex:1;font-size:14px;padding:0 6px}
+#drawBar{display:none}#drawBar button{flex:1;font-size:13.5px;padding:0 3px;white-space:nowrap}
 body.draw #amtBar{display:none}body.draw #drawBar{display:flex}
 /* bottom strip */
 #bottom{position:fixed;z-index:1001;left:0;right:0;bottom:0;padding:0 0 calc(var(--sb) + 10px);pointer-events:none}
@@ -100,19 +103,20 @@ body.sheet #scrim{display:block}body.sheet #sheet{transform:none}
   <input id="amt" type="number" min="0.1" step="any" value="30" inputmode="decimal" aria-label="Amount">
   <select id="unit" aria-label="Unit"><option value="min">minutes</option><option value="hr">hours</option><option value="mi">miles</option><option value="km">km</option></select>
   <button id="go" type="button">Go</button>
-  <button class="icon more" type="button" aria-label="Options"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+  <button class="more" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Adjust</button>
  </div>
  <div class="r" id="drawBar">
   <button type="button" id="dUndo">Undo</button><button type="button" id="dHome">Close loop</button><button type="button" id="dClear">Clear</button>
-  <button class="icon more" type="button" aria-label="Options"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+  <button class="more" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/></svg>Adjust</button>
  </div>
 </header>
 
 <div id="bottom"><div id="status" class="pill" role="status"></div><div id="cards"></div><div class="dots" id="dots"></div></div>
 
 <div id="scrim"></div>
-<section id="sheet" aria-label="Options">
- <div class="sh"><h2>Options</h2><button type="button" id="done" style="background:var(--lime);color:var(--card);border:0;font-weight:700">Done</button></div>
+<section id="sheet" aria-label="Adjust">
+ <div class="sh"><h2>Adjust</h2><button type="button" id="done" style="background:var(--lime);color:var(--card);border:0;font-weight:700">Done</button></div>
+ <button type="button" id="howto" style="width:100%;margin-top:4px">How it works</button>
  <label for="q">Start point</label>
  <form id="search" class="r"><input id="q" placeholder="Search an address or place" autocomplete="off"><button type="submit">Find</button></form>
  <button type="button" id="locate" style="width:100%;margin-top:8px">Use my location</button>
@@ -195,7 +199,7 @@ function sync(){
  document.body.classList.toggle('draw',tool==='draw');
  $('traf').style.display=mode==='car'?'block':'none';
  $('ttbox').style.display=$('tmode').value==='tt'?'block':'none';$('twhen').style.display=$('tdep').value==='at'?'block':'none';
- $('go').textContent=tool==='loop'?'Find loops':'Go';
+ $('go').textContent='Go';
  $('amt').setAttribute('aria-label',tool==='loop'?'Loop length':trip==='rt'?'Total there and back':'How far');
  topH()}
 function load(k){try{return localStorage.getItem('reach_'+k)}catch(e){return null}}
@@ -220,7 +224,10 @@ $('cards').addEventListener('scroll',()=>{clearTimeout(scrollT);scrollT=setTimeo
  [...box.children].forEach((c,i)=>{const d=Math.abs(c.offsetLeft+c.offsetWidth/2-mid);if(d<bd){bd=d;best=i}});
  [...$('dots').children].forEach((d,i)=>d.classList.toggle('on',i===best));if(cardSel)cardSel(best)},90)},{passive:true});
 function showCard(i){const c=$('cards').children[i];if(c)c.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})}
-function hint(){if(tool==='draw')return;cards([`<div class="c"><h2>${start?'Ready':'Where are you starting?'}</h2><p>${start?`Start: ${esc(start.label)}. Choose ${tool==='loop'?'a loop length':'how far'} above and tap ${tool==='loop'?'Find loops':'Go'}.`:'Tap the map to drop your start, or search for a place.'}</p>${start?'':'<div class="acts"><button type="button" class="main" data-a="search">Search a place</button><button type="button" data-a="locate">Use my location</button></div>'}</div>`]);
+function welcome(){cards([`<div class="c welcome"><h2>How far can I go?</h2><ul><li>Tap the map to set your start</li><li>Reach: every street you can get to</li><li>Loop: routes that bring you back</li><li>Draw: tap stops to measure a route</li></ul><div class="acts"><button type="button" class="main" id="gotit">Get started</button></div></div>`]);
+ $('gotit').addEventListener('click',()=>{try{localStorage.setItem('reach_seen','1')}catch(e){}if(tool==='draw')drawTotals();else hint()})}
+$('howto').addEventListener('click',()=>{document.body.classList.remove('sheet');welcome()});
+function hint(){if(tool==='draw')return;cards([`<div class="c"><h2>${start?'Ready':'Where are you starting?'}</h2><p>${start?`Start: ${esc(start.label)}. Choose ${tool==='loop'?'a loop length':'how far'} above and tap Go.`:'Tap the map to drop your start, or search for a place.'}</p>${start?'':'<div class="acts"><button type="button" class="main" data-a="search">Search a place</button><button type="button" data-a="locate">Use my location</button></div>'}</div>`]);
  for(const b of document.querySelectorAll('[data-a]'))b.addEventListener('click',()=>{if(b.dataset.a==='locate')$('locate').click();else{document.body.classList.add('sheet');setTimeout(()=>$('q').focus(),300)}})}
 
 /* ---------- start point ---------- */
@@ -441,7 +448,7 @@ $('tmode').value=load('tmode')||'tt';$('tkey').value=load('tkey')||'';$('follow'
 {const p=load('tpw');if(p)unlock(p,true)}
 sync();
 try{const s=JSON.parse(load('start'));if(s&&isFinite(s.lat))setStart(s.lat,s.lon,s.label,true)}catch(e){}
-if(!start){hint();if(tool==='draw')drawTotals()}
+if(!load('seen'))welcome();else if(!start){hint();if(tool==='draw')drawTotals()}
 }
 </script>
 </body>
