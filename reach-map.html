@@ -2,136 +2,145 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>How Far Can I Go</title>
 <link rel="apple-touch-icon" sizes="180x180" href="apple-touch-icon.png">
 <link rel="icon" type="image/png" href="apple-touch-icon.png">
 <meta name="apple-mobile-web-app-title" content="Reach Map">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="mobile-web-app-capable" content="yes">
-<meta name="apple-mobile-web-app-status-bar-style" content="black">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
 <meta name="theme-color" content="#00463c">
 <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.css">
 <link href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@600;700&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
-/* VOICE: practical road-atlas tool, calm and exact
-   IDEA: a folded road map with a planner's card clipped to it
-   PICTURE: the live map with nested reach bands, full bleed
-   COLOUR and TYPE: deep green card, white, lime-white, coral for warnings; Inter Tight + Inter
-   LAYOUT: map fills screen; card at left on desktop, bottom sheet on phones */
-:root{color-scheme:light dark;--bg:light-dark(#ffffff,#0f1a17);--ink:light-dark(#10201b,#e9f2ee);--card:#00463c;--cardink:#ffffff;--lime:#e6f5c8;--coral:#ff6f59;--line:rgba(255,255,255,.18)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+/* VOICE: practical, calm map tool, built for one thumb
+   IDEA: a car dashboard: controls on top, the road in the middle, readouts at the bottom
+   PICTURE: the live map fills the screen between a slim control bar and swipeable result cards
+   COLOUR and TYPE: deep green panels, white, lime-white selection, coral routes; Inter Tight + Inter
+   LAYOUT: fixed top bar, full-bleed map, bottom card strip, rare settings in a sheet */
+:root{color-scheme:light;--card:#00463c;--card2:#0d5a4e;--lime:#e6f5c8;--coral:#ff6f59;--line:rgba(255,255,255,.18);--st:env(safe-area-inset-top,0px);--sb:env(safe-area-inset-bottom,0px)}
 *{box-sizing:border-box;min-width:0}
 html,body{height:100%;margin:0}
-body{background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow:hidden}
+body{font:16px/1.45 Inter,system-ui,sans-serif;overflow:hidden;background:#e9efe9;color:#10201b}
 #map{position:fixed;inset:0;z-index:1}
-.card{position:fixed;z-index:1001;top:16px;left:16px;width:360px;max-height:calc(100% - 32px);overflow:auto;background:var(--card);color:var(--cardink);border-radius:18px;padding:20px;box-shadow:0 18px 50px rgba(0,0,0,.35)}
-h1{font:700 30px/1.05 "Inter Tight",Inter,sans-serif;margin:0 0 4px;text-wrap:balance}
-.sub{margin:0 0 16px;color:var(--lime);font-size:14px}
-label{display:block;font-size:13px;font-weight:600;margin:14px 0 6px;color:var(--lime)}
-.row{display:flex;gap:8px}
-input,select,button{font:inherit;font-size:16px;min-height:44px;border-radius:10px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;padding:0 12px}
+button,input,select{font:inherit;font-size:16px;min-height:44px;border-radius:12px;border:1px solid var(--line);background:rgba(255,255,255,.08);color:#fff;padding:0 12px}
 select option{color:#000}
-input:focus-visible,select:focus-visible,button:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
-#q{flex:1}
-.modes{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}
-.mode{display:flex;flex-direction:column;align-items:center;gap:2px;padding:8px 2px;font-size:12px;cursor:pointer}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--lime);outline-offset:2px}
+[aria-pressed=true]{background:var(--lime)!important;color:var(--card)!important;border-color:var(--lime)!important;font-weight:600}
+/* top bar */
+#top{position:fixed;z-index:1001;top:calc(var(--st) + 8px);left:8px;right:8px;max-width:620px;margin:0 auto;background:var(--card);color:#fff;border-radius:18px;padding:8px;box-shadow:0 10px 30px rgba(0,0,0,.3);display:grid;gap:8px}
+.r{display:flex;gap:6px;align-items:center}
+.modes{display:flex;gap:6px}
+.mode{width:44px;padding:0;display:grid;place-items:center}
 .mode svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
-.mode[aria-pressed=true]{background:var(--lime);color:var(--card);border-color:var(--lime);font-weight:600}
-.trip{display:grid;grid-template-columns:1fr 1fr;gap:6px}.tools{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px}.panel{display:none}.panel.on{display:block}
-.loops{display:grid;gap:8px;margin-top:12px}.loop{display:block;width:100%;text-align:left;padding:10px 12px;cursor:pointer;min-height:auto}.loop[aria-pressed=true]{border-color:var(--coral);box-shadow:inset 0 0 0 2px var(--coral)}.loop b{font:700 18px/1.2 'Inter Tight',sans-serif}.loop small{display:block;color:var(--lime);font-size:13px}.gm{display:inline-block;margin-top:6px;color:var(--lime);font-size:14px}
-.btns{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin-top:10px}.btns button{cursor:pointer;font-size:14px;padding:0 6px}
-.chk{display:flex;align-items:center;gap:8px;color:#fff;font-weight:500}.chk input{min-height:20px;width:20px}.tbtn{cursor:pointer}.tbtn[aria-pressed=true]{background:var(--lime);color:var(--card);border-color:var(--lime);font-weight:600}
-#amt{width:100px}#unit{flex:1}
-.go{width:100%;margin-top:16px;background:var(--lime);color:var(--card);font-weight:700;border:0;cursor:pointer}
-.go:disabled{opacity:.6;cursor:wait}
-.ghost{cursor:pointer;white-space:nowrap}
-.est{display:none}.est.on{display:block}
-.note{font-size:13px;color:var(--lime);margin:10px 0 0}
-#status{margin-top:14px;font-size:14px;min-height:1.5em}
-#status.err{color:var(--coral);font-weight:600}
-.stats{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
-.stat{border-top:1px solid var(--line);padding-top:8px}
-.stat b{display:block;font:700 24px/1.1 "Inter Tight",sans-serif;white-space:nowrap}
-.stat span{font-size:13px;color:var(--lime)}
-.legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:12px;font-size:13px}
-.legend i{display:inline-block;width:14px;height:14px;border-radius:4px;vertical-align:-2px;margin-right:4px}
-.hits{margin-top:10px;font-size:14px;max-height:160px;overflow:auto}
-.hits div{padding:4px 0;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:8px}
-.hits div span:last-child{white-space:nowrap;color:var(--lime)}
-#toggle{display:none}
-.headrow{display:flex;align-items:center;justify-content:space-between;gap:10px}.headrow h1{margin:0}
-.leaflet-container{font:inherit}.leaflet-control-attribution{font-size:11px}
-#blocked{display:none;position:fixed;z-index:1002;top:12px;left:12px;right:12px;max-width:520px;margin:auto;background:#ff6f59;color:#1a0d0a;padding:12px 14px;border-radius:12px;font-size:15px;font-weight:500;box-shadow:0 8px 30px rgba(0,0,0,.3)}#blocked.on{display:block}
-@media(max-width:600px){
- .card{top:auto;bottom:0;left:0;width:100%;border-radius:18px 18px 0 0;max-height:62%;padding:14px 16px 90px}
- .card{padding-top:0}
- .head{position:sticky;top:0;z-index:3;background:var(--card);margin:0 -16px;padding:8px 16px 8px;cursor:pointer}
- .head::before{content:"";display:block;width:40px;height:5px;border-radius:3px;background:rgba(255,255,255,.35);margin:0 auto 8px}
- .card.min .body>*:not(#status){display:none}.card.min #status{margin-top:0}.card.min .sub{display:none}.card.min{padding-bottom:28px}
- #toggle{display:block;min-height:36px;font-size:14px;flex:none}
- h1{font-size:24px}
-}
-@media(prefers-reduced-motion:no-preference){.band{animation:fade .5s ease}@keyframes fade{from{opacity:0}to{opacity:1}}}
+.tools{flex:1;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;background:rgba(255,255,255,.08);border-radius:12px;padding:3px}
+.tools button{border:0;background:none;font-size:15px;padding:0 4px;min-height:38px;border-radius:9px}
+#amt{width:74px;text-align:center}
+#unit{flex:1}
+#go{background:var(--lime);color:var(--card);border:0;font-weight:700;padding:0 16px;white-space:nowrap}
+#go:disabled{opacity:.6}
+.icon{width:44px;padding:0;display:grid;place-items:center;flex:none}
+.icon svg{width:22px;height:22px;fill:currentColor}
+#drawBar{display:none}#drawBar button{flex:1;font-size:14px;padding:0 6px}
+body.draw #amtBar{display:none}body.draw #drawBar{display:flex}
+/* bottom strip */
+#bottom{position:fixed;z-index:1001;left:0;right:0;bottom:0;padding:0 0 calc(var(--sb) + 10px);pointer-events:none}
+.pill{display:none;margin:0 auto 8px;width:max-content;max-width:calc(100% - 24px);background:var(--card);color:#fff;padding:8px 14px;border-radius:999px;font-size:14px;box-shadow:0 6px 18px rgba(0,0,0,.25);pointer-events:auto}
+.pill.on{display:block}.pill.err{background:var(--coral);color:#2a0c06;font-weight:600}
+#cards{display:flex;gap:10px;overflow-x:auto;scroll-snap-type:x mandatory;padding:4px 16px 2px;scrollbar-width:none;pointer-events:auto}
+#cards::-webkit-scrollbar{display:none}
+#cards:empty{display:none}
+.c{flex:0 0 min(84vw,360px);scroll-snap-align:center;background:var(--card);color:#fff;border-radius:18px;padding:14px 16px;box-shadow:0 10px 30px rgba(0,0,0,.3);border:2px solid transparent}
+.c.only{flex-basis:min(calc(100vw - 32px),520px);margin:0 auto}
+.c.sel{border-color:var(--coral)}
+.c h2{margin:0;font:700 22px/1.15 "Inter Tight",sans-serif}
+.c p{margin:4px 0 0;color:var(--lime);font-size:14px}
+.c .acts{display:flex;gap:8px;margin-top:10px;flex-wrap:wrap}
+.c .acts a,.c .acts button{display:inline-flex;align-items:center;min-height:40px;padding:0 14px;border-radius:12px;border:1px solid var(--line);color:#fff;text-decoration:none;font-size:15px;background:rgba(255,255,255,.08)}
+.c .acts .main{background:var(--lime);color:var(--card);border-color:var(--lime);font-weight:600}
+.stats{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.stats b{display:block;font:700 22px/1.1 "Inter Tight",sans-serif;white-space:nowrap}
+.stats span{font-size:13px;color:var(--lime)}
+.legend{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px;font-size:13px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:3px;box-shadow:0 0 0 1.5px rgba(255,255,255,.7);vertical-align:-1px;margin-right:4px}
+.dots{display:flex;justify-content:center;gap:6px;margin-top:8px}
+.dots i{width:7px;height:7px;border-radius:50%;background:rgba(0,70,60,.3)}.dots i.on{background:var(--card)}
+/* options sheet */
+#scrim{position:fixed;inset:0;z-index:1100;background:rgba(0,0,0,.35);display:none}
+#sheet{position:fixed;z-index:1101;left:0;right:0;bottom:0;max-width:620px;margin:0 auto;max-height:86%;overflow:auto;background:var(--card);color:#fff;border-radius:20px 20px 0 0;padding:8px 16px calc(var(--sb) + 20px);transform:translateY(105%);transition:transform .25s ease}
+body.sheet #scrim{display:block}body.sheet #sheet{transform:none}
+.sh{position:sticky;top:-8px;background:var(--card);display:flex;justify-content:space-between;align-items:center;padding:10px 0;z-index:2}
+.sh h2{margin:0;font:700 22px/1.1 "Inter Tight",sans-serif}
+#sheet label{display:block;font-size:13px;font-weight:600;margin:16px 0 6px;color:var(--lime)}
+#sheet .seg{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+#sheet select,#sheet input[type=password],#sheet input[type=datetime-local],#q{width:100%}
+.chk{display:flex!important;align-items:center;gap:10px;color:#fff!important;font-weight:500!important;font-size:15px!important}.chk input{min-height:22px;width:22px}
+.note{font-size:13px;color:var(--lime);margin:8px 0 0}
+#tstate{font-weight:600}
+.pin i{display:block;width:28px;height:28px;border-radius:50%;background:#00463c;border:4px solid #fff;box-shadow:0 2px 8px rgba(0,0,0,.4),inset 0 0 0 5px #00463c,inset 0 0 0 9px #e6f5c8}
+.leaflet-container{font:inherit}.leaflet-control-attribution{font-size:10px}
+.leaflet-top{top:calc(var(--st) + var(--topH,110px) + 14px)}
+#blocked{display:none;position:fixed;z-index:1200;top:calc(var(--st) + 12px);left:12px;right:12px;background:var(--coral);color:#1a0d0a;padding:12px 14px;border-radius:12px;font-weight:500}#blocked.on{display:block}
+@media(min-width:900px){#cards{justify-content:center}}
+@media(prefers-reduced-motion:reduce){#sheet{transition:none}}
 </style>
 </head>
 <body>
 <div id="map" aria-label="Map"></div>
-<div id="blocked" role="alert">Map data can't load here. This viewer blocks internet access (the Claude app's file preview does). Open the file in Safari, Chrome or Firefox from a web address instead.</div>
-<section class="card" id="card">
- <div class="head" id="head"><div class="headrow"><h1>How far can I go?</h1><button id="toggle" class="ghost" type="button" aria-expanded="true">Hide</button></div>
- <p class="sub" id="sub" style="margin:4px 0 0">Tap the map or search to set a start point.</p></div>
- <div class="body">
-  <form id="search" class="row"><input id="q" placeholder="Address, city or place" autocomplete="off" aria-label="Search for a start point"><button class="ghost" type="submit">Find</button></form>
-  <div class="row" style="margin-top:8px"><button id="locate" class="ghost" type="button" style="flex:1">Use my location</button></div>
-  <label>Travel by</label>
+<div id="blocked" role="alert">Map data can't load here. Open this page in Safari or Chrome from its web address.</div>
+
+<header id="top">
+ <div class="r">
   <div class="modes" id="modes"></div>
-  <label>What to do</label>
-  <div class="tools" id="tools" role="group" aria-label="Tool"><button type="button" class="tbtn" data-k="reach">Reach</button><button type="button" class="tbtn" data-k="loop">Loop</button><button type="button" class="tbtn" data-k="draw">Draw</button></div>
+  <div class="tools" id="tools" role="group" aria-label="Tool"><button type="button" data-k="reach">Reach</button><button type="button" data-k="loop">Loop</button><button type="button" data-k="draw">Draw</button></div>
+ </div>
+ <div class="r" id="amtBar">
+  <input id="amt" type="number" min="0.1" step="any" value="30" inputmode="decimal" aria-label="Amount">
+  <select id="unit" aria-label="Unit"><option value="min">minutes</option><option value="hr">hours</option><option value="mi">miles</option><option value="km">km</option></select>
+  <button id="go" type="button">Go</button>
+  <button class="icon more" type="button" aria-label="Options"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+ </div>
+ <div class="r" id="drawBar">
+  <button type="button" id="dUndo">Undo</button><button type="button" id="dHome">Close loop</button><button type="button" id="dClear">Clear</button>
+  <button class="icon more" type="button" aria-label="Options"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+ </div>
+</header>
 
-  <div class="panel" id="pReach">
-   <label>Trip</label>
-   <div class="trip" id="trip" role="group" aria-label="Trip type"><button type="button" class="tbtn" data-t="ow">One way</button><button type="button" class="tbtn" data-t="rt">Round trip</button></div>
+<div id="bottom"><div id="status" class="pill" role="status"></div><div id="cards"></div><div class="dots" id="dots"></div></div>
+
+<div id="scrim"></div>
+<section id="sheet" aria-label="Options">
+ <div class="sh"><h2>Options</h2><button type="button" id="done" style="background:var(--lime);color:var(--card);border:0;font-weight:700">Done</button></div>
+ <label for="q">Start point</label>
+ <form id="search" class="r"><input id="q" placeholder="Search an address or place" autocomplete="off"><button type="submit">Find</button></form>
+ <button type="button" id="locate" style="width:100%;margin-top:8px">Use my location</button>
+ <p class="note">You can also tap the map (or drag the pin) to move your start.</p>
+ <label>Reach: trip type</label>
+ <div class="seg" id="trip"><button type="button" data-t="ow">One way</button><button type="button" data-t="rt">Round trip</button></div>
+ <p class="note">Round trip halves your amount: out and back the same way.</p>
+ <label for="view">Reach: show</label>
+ <select id="view"><option value="streets">Streets and paths only</option><option value="area">Shaded area</option></select>
+ <label>Draw</label>
+ <label class="chk"><input id="follow" type="checkbox" checked>Follow roads and paths</label>
+ <div id="traf">
+  <label for="tmode">Traffic (car, reach by time)</label>
+  <select id="tmode"><option value="off">Off: typical speeds</option><option value="tt">Real traffic (TomTom)</option></select>
+  <div id="ttbox">
+   <label for="tpw">Traffic password</label>
+   <div class="r"><input id="tpw" type="password" autocomplete="current-password" placeholder="Unlocks the built-in key" style="flex:1"><button id="tunlock" type="button">Unlock</button></div>
+   <label class="chk"><input id="tremember" type="checkbox" checked>Remember on this device</label>
+   <p class="note" id="tstate">Locked.</p>
+   <details style="margin-top:6px"><summary style="cursor:pointer;color:var(--lime);font-size:13px">Use a different TomTom key</summary><input id="tkey" type="password" autocomplete="off" placeholder="Paste a TomTom API key" style="width:100%;margin-top:8px"></details>
+   <label for="tdep">Leave at</label>
+   <select id="tdep"><option value="now">Now (live traffic)</option><option value="at">Pick a time</option></select>
+   <input id="twhen" type="datetime-local" style="margin-top:8px;display:none" aria-label="Departure date and time">
+   <p class="note">With traffic on, reach shows as an outline: TomTom gives the edge of the area, not each street.</p>
   </div>
-
-  <div class="panel" id="pAmt">
-   <label for="amt" id="amtlab">How far</label>
-   <div class="row"><input id="amt" type="number" min="0.1" step="any" value="30" inputmode="decimal"><select id="unit"><option value="min">minutes</option><option value="hr">hours</option><option value="mi">miles</option><option value="km">kilometers</option></select></div>
-  </div>
-
-  <div class="panel" id="pView">
-   <label for="view">Show</label>
-   <select id="view" style="width:100%"><option value="streets">Streets and paths only</option><option value="area">Shaded area</option></select>
-  </div>
-
-  <div class="panel" id="traf">
-   <label for="tmode">Traffic (car, drive time)</label>
-   <select id="tmode" style="width:100%"><option value="off">Off: typical speeds, no traffic</option><option value="tt">Real traffic (TomTom)</option></select>
-   <div id="ttbox" style="display:none">
-    <label for="tpw">Traffic password</label>
-    <div class="row"><input id="tpw" type="password" autocomplete="current-password" placeholder="Unlocks the built-in TomTom key" style="flex:1"><button id="tunlock" class="ghost" type="button">Unlock</button></div>
-    <label class="chk"><input id="tremember" type="checkbox" checked>Remember on this device</label>
-    <p class="note" id="tstate">Locked.</p>
-    <details style="margin-top:6px"><summary style="cursor:pointer;color:var(--lime);font-size:13px">Use a different TomTom key instead</summary><input id="tkey" type="password" autocomplete="off" placeholder="Paste a TomTom API key" style="width:100%;margin-top:8px"></details>
-    <label for="tdep">Leave at</label>
-    <div class="row"><select id="tdep" style="flex:1"><option value="now">Now (live traffic)</option><option value="at">Pick a time</option></select></div>
-    <input id="twhen" type="datetime-local" style="width:100%;margin-top:8px;display:none" aria-label="Departure date and time">
-    <p class="note">With traffic on, results show as an outline: TomTom gives the edge of the area, not each street.</p>
-   </div>
-  </div>
-
-  <div class="panel" id="pDraw">
-   <p class="note" style="font-size:14px">Tap the map to add stops. The route starts at your start point and follows real roads and paths.</p>
-   <label class="chk" style="margin-top:10px"><input id="follow" type="checkbox" checked>Follow roads and paths</label>
-   <div class="btns"><button type="button" class="ghost" id="dUndo">Undo</button><button type="button" class="ghost" id="dHome">Back to start</button><button type="button" class="ghost" id="dClear">Clear</button></div>
-   <div id="dOut"></div>
-  </div>
-
-  <button class="go" id="go" type="button">Show where I can go</button>
-  <div id="status" role="status"></div>
-  <div id="out"></div>
  </div>
 </section>
+
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/Turf.js/6.5.0/turf.min.js"></script>
 <script>
@@ -140,77 +149,93 @@ const $=id=>document.getElementById(id);
 const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TT_ENC={"s": "vyk2Zg87KLYVHYgnPkdnnA==", "iv": "NSEmwF6DxsQWSidf", "ct": "D14qzg0Gx2Ik9gk9rI5i6jVX3/9CNs8nDwhdHiE8/ordFTBmriYKtk6NORTZcSSq", "it": 600000};let ttKey='';
 const VH='https://valhalla1.openstreetmap.de/';
-const CAP_MIN=100, CAP_KM=100; // per-request limits of the public Valhalla server
-const STREET_CAP={car:{min:30,km:40},bike:{min:60,km:25},walk:{min:100,km:10}}; // keeps street drawings light enough for a phone
+const CAP_MIN=100, CAP_KM=100;
+const STREET_CAP={car:{min:30,km:40},bike:{min:60,km:25},walk:{min:100,km:10}};
 const MODES=[
- {id:'car',name:'Car',costing:'auto',gm:'driving',mph:30,icon:'<path d="M3 13l2-5a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 5v4h-2M5 17H3v-4h18"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>'},
- {id:'bike',name:'Bike',costing:'bicycle',gm:'bicycling',mph:12,icon:'<circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M6 16l4-8h5l3 8M10 8l3 8M14 5h3"/>'},
- {id:'walk',name:'Walk',costing:'pedestrian',gm:'walking',mph:3,icon:'<circle cx="13" cy="4" r="2"/><path d="M11 21l2-6-3-3 1-5 4 3 3 1M10 12l-2 3-3 1"/>'}
+ {id:'car',name:'Car',costing:'auto',gm:'driving',mph:30,verb:'driving',icon:'<path d="M3 13l2-5a2 2 0 0 1 2-1h10a2 2 0 0 1 2 1l2 5v4h-2M5 17H3v-4h18"/><circle cx="7" cy="17" r="2"/><circle cx="17" cy="17" r="2"/>'},
+ {id:'bike',name:'Bike',costing:'bicycle',gm:'bicycling',mph:12,verb:'riding',icon:'<circle cx="6" cy="16" r="4"/><circle cx="18" cy="16" r="4"/><path d="M6 16l4-8h5l3 8M10 8l3 8M14 5h3"/>'},
+ {id:'walk',name:'Walk',costing:'pedestrian',gm:'walking',mph:3,verb:'walking',icon:'<circle cx="13" cy="4" r="2"/><path d="M11 21l2-6-3-3 1-5 4 3 3 1M10 12l-2 3-3 1"/>'}
 ];
 const LOOP_OPTS={auto:{auto:{use_highways:0.1,use_tolls:0}},bicycle:{bicycle:{bicycle_type:'Hybrid',use_roads:0.3,use_hills:0.3}},pedestrian:{pedestrian:{}}};
 let RT=1,trip='ow',tool='reach',tileErr=0,mode='car',start=null,marker=null,busy=false;
 const layers=L.layerGroup(),canvas=L.canvas({padding:.3});
 const RING=['#0b7a64','#2aa37f','#7cc98f','#c9e8a6'];
-const STREET=['#c9e8a6','#7cc98f','#2aa37f','#0b7a64']; // near → far, drawn on light map
+const STREET=['#9ccf3a','#3fae5a','#138a72','#00463c'];
 const M=()=>MODES.find(x=>x.id===mode);
 
 const map=L.map('map',{zoomControl:false}).setView([39.5,-98.35],4);
 L.control.zoom({position:'topright'}).addTo(map);
-if(innerWidth<=600)map.attributionControl.setPosition('topleft');
+map.attributionControl.setPosition('topleft');
 const ATTR=' · Routing <a href="https://valhalla.github.io/valhalla/">Valhalla</a>/FOSSGIS';
-const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'+ATTR});
-const esri=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri · Data &copy; OpenStreetMap contributors'+ATTR});
+const osm=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'+ATTR});
+const esri=L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Street_Map/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'Tiles &copy; Esri · &copy; OpenStreetMap'+ATTR});
 let base=osm,osmOk=false,osmErr=0;
 osm.on('tileload',()=>{osmOk=true;$('blocked').classList.remove('on')}).on('tileerror',()=>{if(!osmOk&&++osmErr>=3&&base===osm){map.removeLayer(osm);base=esri.addTo(map)}});
 esri.on('tileload',()=>$('blocked').classList.remove('on')).on('tileerror',()=>{if(++tileErr>=4)$('blocked').classList.add('on')});
 osm.addTo(map);layers.addTo(map);
 
-/* ---------- keep results centered in the visible part of the map ---------- */
-const mobile=()=>innerWidth<=600;
-function pad(){const c=$('card');if(mobile())return{paddingTopLeft:[24,56],paddingBottomRight:[24,c.offsetHeight+24]};return{paddingTopLeft:[c.offsetLeft+c.offsetWidth+24,24],paddingBottomRight:[24,24]}}
+/* ---------- fit results into the visible map between the top bar and the cards ---------- */
+function pad(){const t=$('top').getBoundingClientRect(),b=$('bottom').getBoundingClientRect();
+ const bottomH=$('cards').children.length||$('status').classList.contains('on')?innerHeight-b.top:0;
+ return{paddingTopLeft:[24,t.bottom+20],paddingBottomRight:[56,bottomH+20]}}
 let lastBounds=null;
-function fit(b){lastBounds=b;map.fitBounds(b,pad())}
-function centerOn(ll,z){lastBounds=null;map.setView(ll,z,{animate:false});const c=$('card');if(mobile())map.panBy([0,c.offsetHeight/2-20],{animate:false});else map.panBy([-(c.offsetLeft+c.offsetWidth)/2,0],{animate:false})}
-function setMin(m){if(!mobile())m=false;const c=$('card');c.classList.toggle('min',m);$('toggle').textContent=m?'Options':'Hide';$('toggle').setAttribute('aria-expanded',!m);
- requestAnimationFrame(()=>{if(lastBounds)map.fitBounds(lastBounds,pad())})}
+function fit(b){lastBounds=b;requestAnimationFrame(()=>map.fitBounds(b,{...pad(),animate:false}))}
+function centerOn(ll,z){lastBounds=null;map.setView(ll,z,{animate:false});const p=pad();map.panBy([0,(p.paddingBottomRight[1]-p.paddingTopLeft[1])/2],{animate:false})}
+function topH(){document.documentElement.style.setProperty('--topH',$('top').offsetHeight+'px')}
+addEventListener('resize',()=>{topH();if(lastBounds)fit(lastBounds)});
 
 /* ---------- UI state ---------- */
-$('modes').innerHTML=MODES.map(m=>`<button type="button" class="mode" data-m="${m.id}" aria-pressed="false"><svg viewBox="0 0 24 24">${m.icon}</svg>${m.name}</button>`).join('');
+$('modes').innerHTML=MODES.map(m=>`<button type="button" class="mode" data-m="${m.id}" aria-label="${m.name}" aria-pressed="false"><svg viewBox="0 0 24 24">${m.icon}</svg></button>`).join('');
 $('modes').addEventListener('click',e=>{const b=e.target.closest('.mode');if(!b)return;mode=b.dataset.m;sync();save();if(tool==='draw')redrawAll()});
-$('tools').addEventListener('click',e=>{const b=e.target.closest('.tbtn');if(!b)return;tool=b.dataset.k;layers.clearLayers();$('out').innerHTML='';msg('');sync();save();if(tool==='draw')redrawAll()});
-$('trip').addEventListener('click',e=>{const b=e.target.closest('.tbtn');if(!b)return;trip=b.dataset.t;sync();save()});
+$('tools').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;tool=b.dataset.k;layers.clearLayers();cards([]);msg('');sync();save();if(tool==='draw')clearDraw();else hint()});
+$('trip').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;trip=b.dataset.t;sync();save()});
 function press(sel,attr,val){for(const x of document.querySelectorAll(sel))x.setAttribute('aria-pressed',x.dataset[attr]===val)}
 function sync(){
- press('.mode','m',mode);press('#tools .tbtn','k',tool);press('#trip .tbtn','t',trip);
- const on=(id,v)=>$(id).classList.toggle('on',!!v);
- on('pReach',tool==='reach');on('pAmt',tool!=='draw');on('pView',tool==='reach');on('pDraw',tool==='draw');
- on('traf',tool==='reach'&&mode==='car');
+ press('.mode','m',mode);press('#tools button','k',tool);press('#trip button','t',trip);
+ document.body.classList.toggle('draw',tool==='draw');
+ $('traf').style.display=mode==='car'?'block':'none';
  $('ttbox').style.display=$('tmode').value==='tt'?'block':'none';$('twhen').style.display=$('tdep').value==='at'?'block':'none';
- $('amtlab').textContent=tool==='loop'?'Loop length (distance or time)':trip==='rt'?'Total there and back':'How far';
- $('go').style.display=tool==='draw'?'none':'block';
- $('go').textContent=tool==='loop'?'Find loops':'Show where I can go';
- $('sub').textContent=tool==='draw'?'Tap the map to draw a route.':'Tap the map or search to set a start point.';
-}
+ $('go').textContent=tool==='loop'?'Find loops':'Go';
+ $('amt').setAttribute('aria-label',tool==='loop'?'Loop length':trip==='rt'?'Total there and back':'How far');
+ topH()}
 function load(k){try{return localStorage.getItem('reach_'+k)}catch(e){return null}}
 function save(){try{const o={mode,tool,trip,amt:$('amt').value,unit:$('unit').value,view:$('view').value,tmode:$('tmode').value,tkey:$('tkey').value.trim(),follow:$('follow').checked?'1':'0'};
  for(const k in o)localStorage.setItem('reach_'+k,o[k]);if(start)localStorage.setItem('reach_start',JSON.stringify(start))}catch(e){}}
 for(const id of ['amt','unit','view','tkey','follow'])$(id).addEventListener('change',save);
 for(const id of ['tmode','tdep'])$(id).addEventListener('change',()=>{sync();save()});
 $('unit').addEventListener('change',()=>{if(tool==='draw')drawTotals()});
+for(const b of document.querySelectorAll('.more'))b.addEventListener('click',()=>document.body.classList.add('sheet'));
+for(const id of ['done','scrim'])$(id).addEventListener('click',()=>document.body.classList.remove('sheet'));
+$('amt').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('amt').blur();$('go').click()}});
+
+/* ---------- cards and status ---------- */
+let cardSel=null;// callback(index) when the centered card changes
+function msg(t,err){const s=$('status');s.textContent=t||'';s.className='pill'+(t?' on':'')+(err?' err':'')}
+function note(t){msg('');const n=document.querySelector('#cards .c .nt');if(n)n.textContent=(RT>1?'Round trip: go anywhere shown and come back the same way. ':'')+t}
+function cards(list,onSel){cardSel=onSel||null;const box=$('cards');box.innerHTML=list.join('');
+ const n=box.children.length;if(n===1)box.firstElementChild.classList.add('only');
+ $('dots').innerHTML=n>1?[...box.children].map((_,i)=>`<i class="${i?'':'on'}"></i>`).join(''):''}
+let scrollT;
+$('cards').addEventListener('scroll',()=>{clearTimeout(scrollT);scrollT=setTimeout(()=>{const box=$('cards'),mid=box.scrollLeft+box.clientWidth/2;let best=0,bd=1e9;
+ [...box.children].forEach((c,i)=>{const d=Math.abs(c.offsetLeft+c.offsetWidth/2-mid);if(d<bd){bd=d;best=i}});
+ [...$('dots').children].forEach((d,i)=>d.classList.toggle('on',i===best));if(cardSel)cardSel(best)},90)},{passive:true});
+function showCard(i){const c=$('cards').children[i];if(c)c.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'})}
+function hint(){if(tool==='draw')return;cards([`<div class="c"><h2>${start?'Ready':'Where are you starting?'}</h2><p>${start?`Start: ${esc(start.label)}. Choose ${tool==='loop'?'a loop length':'how far'} above and tap ${tool==='loop'?'Find loops':'Go'}.`:'Tap the map to drop your start, or search for a place.'}</p>${start?'':'<div class="acts"><button type="button" class="main" data-a="search">Search a place</button><button type="button" data-a="locate">Use my location</button></div>'}</div>`]);
+ for(const b of document.querySelectorAll('[data-a]'))b.addEventListener('click',()=>{if(b.dataset.a==='locate')$('locate').click();else{document.body.classList.add('sheet');setTimeout(()=>$('q').focus(),300)}})}
 
 /* ---------- start point ---------- */
 function setStart(lat,lon,label,fly){start={lat:+lat,lon:+lon,label:label||`${(+lat).toFixed(4)}, ${(+lon).toFixed(4)}`};
- if(marker)marker.setLatLng([start.lat,start.lon]);else{marker=L.marker([start.lat,start.lon],{draggable:true}).addTo(map);marker.on('dragend',()=>{const p=marker.getLatLng();setStart(p.lat,p.lng,null,false)})}
- marker.bindTooltip(esc(start.label));if(fly)centerOn([start.lat,start.lon],14);
- if(tool==='draw')clearDraw();
- msg(`Start: ${start.label}`);save()}
-map.on('click',e=>{if(busy)return;if(tool==='draw'){if(!start)setStart(e.latlng.lat,e.latlng.lng,null,false);else addStop(e.latlng)}else setStart(e.latlng.lat,e.latlng.lng,null,false)});
+ if(marker)marker.setLatLng([start.lat,start.lon]);else{marker=L.marker([start.lat,start.lon],{draggable:true,icon:L.divIcon({className:'pin',html:'<i></i>',iconSize:[28,28],iconAnchor:[14,14]})}).addTo(map);marker.on('dragend',()=>{const p=marker.getLatLng();setStart(p.lat,p.lng,null,false)})}
+ marker.bindTooltip(esc(start.label));
+ if(tool==='draw')clearDraw();else{layers.clearLayers();hint()}
+ if(fly)centerOn([start.lat,start.lon],14);save()}
+map.on('click',e=>{if(busy)return;if(tool==='draw'&&start)addStop(e.latlng);else setStart(e.latlng.lat,e.latlng.lng,null,false)});
 $('search').addEventListener('submit',async e=>{e.preventDefault();const q=$('q').value.trim();if(!q)return;msg('Searching…');
  try{const r=await fetch('https://photon.komoot.io/api/?limit=1&q='+encodeURIComponent(q));const j=await r.json();const f=j.features&&j.features[0];if(!f)return msg('No match for that place.',1);
-  const p=f.properties;setStart(f.geometry.coordinates[1],f.geometry.coordinates[0],[p.name,p.city,p.state,p.country].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', '),true)}catch(err){msg('Search couldn\'t reach the internet.',1)}});
-$('locate').addEventListener('click',()=>{if(!navigator.geolocation)return msg('Location not available in this browser.',1);msg('Finding you…');
- navigator.geolocation.getCurrentPosition(p=>setStart(p.coords.latitude,p.coords.longitude,'My location',true),()=>msg('Location permission was refused.',1),{enableHighAccuracy:true,timeout:15000})});
-$('head').addEventListener('click',e=>{if(e.target.closest('a'))return;setMin(!$('card').classList.contains('min'))});
+  const p=f.properties;document.body.classList.remove('sheet');$('q').blur();msg('');
+  setStart(f.geometry.coordinates[1],f.geometry.coordinates[0],[p.name,p.city,p.state].filter(Boolean).filter((v,i,a)=>a.indexOf(v)===i).join(', '),true)}catch(err){msg('Search couldn\'t reach the internet.',1)}});
+$('locate').addEventListener('click',()=>{if(!navigator.geolocation)return msg('Location not available in this browser.',1);msg('Finding you…');document.body.classList.remove('sheet');
+ navigator.geolocation.getCurrentPosition(p=>{msg('');setStart(p.coords.latitude,p.coords.longitude,'My location',true)},()=>msg('Location permission was refused.',1),{enableHighAccuracy:true,timeout:15000})});
 
 /* ---------- traffic key ---------- */
 async function unlock(pw,quiet){
@@ -225,7 +250,6 @@ $('tunlock').addEventListener('click',()=>{const p=$('tpw').value;if(p){$('tstat
 $('tpw').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();$('tunlock').click()}});
 
 /* ---------- helpers ---------- */
-function msg(t,err){$('status').textContent=t;$('status').className=err?'err':''}
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const metric=()=>$('unit').value==='km';
 function fmtT(min){return min>=60?`${Math.floor(min/60)} hr${Math.round(min%60)?' '+Math.round(min%60)+' min':''}`:`${Math.max(1,Math.round(min))} min`}
@@ -245,11 +269,12 @@ async function route(locs,opts){
 function budget(){const amt=parseFloat($('amt').value),unit=$('unit').value;if(!(amt>0))throw new Error('Enter a number above zero.');
  const isTime=unit==='min'||unit==='hr';return{isTime,val:isTime?(unit==='hr'?amt*60:amt):(unit==='mi'?amt*1.609344:amt)}}
 
+
 /* ---------- run ---------- */
 $('go').addEventListener('click',async()=>{
- if(!start)return msg('Set a start point first: tap the map or search.',1);
- busy=true;$('go').disabled=true;layers.clearLayers();$('out').innerHTML='';save();
- try{tool==='loop'?await loops(false):await reach();setMin(true)}catch(err){msg(err.message||String(err),1)}
+ if(!start){hint();return msg('Set a start point first: tap the map or search.',1)}
+ $('amt').blur();busy=true;$('go').disabled=true;layers.clearLayers();cards([]);save();
+ try{tool==='loop'?await loops(false):await reach()}catch(err){msg(err.message||String(err),1);if(!$('cards').children.length)hint()}
  busy=false;$('go').disabled=false});
 
 async function reach(){
@@ -258,8 +283,8 @@ async function reach(){
  const cap=STREET_CAP[mode][isTime?'min':'km'];
  if(streets&&total<=cap){try{return await streetsView(isTime,total)}catch(e){msg('Street view unavailable here, showing the outline…')}}
  const outline=streets;
- if(total<=(isTime?CAP_MIN:CAP_KM)){try{await areaView(isTime,total,outline);if(streets)msg('Too big to draw every street, so this shows the outer edge of where you can reach. Shorten the trip to see each street.');return}catch(e){}}
- await rays(isTime,total,outline);if(streets)msg('Too big to draw every street, so this shows the outer edge of where you can reach.')}
+ if(total<=(isTime?CAP_MIN:CAP_KM)){try{await areaView(isTime,total,outline);if(streets)note('Too big to draw every street, so this shows the outer edge of where you can reach. Shorten the trip to see each street.');return}catch(e){}}
+ await rays(isTime,total,outline);if(streets)note('Too big to draw every street, so this shows the outer edge of where you can reach.')}
 
 /* Streets: Valhalla expansion returns every road segment explored, with its travel time and distance */
 async function streetsView(isTime,total){
@@ -276,7 +301,7 @@ async function streetsView(isTime,total){
  fit(L.featureGroup(all).getBounds());
  const labs=fr.map(f=>lab(total*f,isTime));
  statsBox([[fmtD(km),RT>1?'of streets and paths you can reach and return from':'of streets and paths you can reach'],[fmtD(far),'farthest point, straight line']],labs,STREET);
- msg('Done. Each street is colored by how far along it is. Normal speeds, no live traffic.')}
+ note('Done. Each street is colored by how far along it is. Normal speeds, no live traffic.')}
 function parseExpansion(j,isTime){const out=[];
  for(const f of (j.features||[])){const g=f.geometry,p=f.properties||{};if(!g)continue;
   const one=isTime?(p.duration??p.time):(p.distance);
@@ -290,7 +315,7 @@ async function areaView(isTime,total,outline){
  const j=await vh('isochrone',{locations:[{lat:start.lat,lon:start.lon}],costing:M().costing,contours:steps.map(v=>({[key]:v})),polygons:true,denoise:0.25,generalize:60});
  const rings=j.features.map(toPoly).sort((a,b)=>turf.area(b)-turf.area(a));
  drawPolys(rings,steps.slice().reverse().map(v=>lab(v,isTime)),outline);
- msg('Done. Follows real roads at normal speeds, without live traffic.')}
+ note('Done. Follows real roads at normal speeds, without live traffic.')}
 const toPoly=f=>f.geometry.type==='Polygon'?turf.polygon(f.geometry.coordinates):f.geometry.type==='MultiPolygon'?turf.multiPolygon(f.geometry.coordinates):turf.polygon([f.geometry.coordinates]);
 
 async function tomtom(total){
@@ -306,7 +331,7 @@ async function tomtom(total){
   if(!r.ok)throw new Error('TomTom error: '+((j.error&&j.error.description)||j.detailedError?.message||r.status));
   const b=j.reachableRange.boundary.map(p=>[p.longitude,p.latitude]);out.push(turf.polygon([[...b,b[0]]]))}
  drawPolys(out,fr.map(f=>lab(total*f,true)),$('view').value==='streets');
- msg(`Done. Includes ${dep==='now'?'current live traffic':'predicted traffic for '+new Date(dep).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}, road closures and roadworks.`)}
+ note(`Done. Includes ${dep==='now'?'current live traffic':'predicted traffic for '+new Date(dep).toLocaleString([], {weekday:'short',month:'short',day:'numeric',hour:'numeric',minute:'2-digit'})}, road closures and roadworks.`)}
 
 /* Long range: real road routes from the start to sample points, then trace the farthest reachable point on each bearing */
 const OSRM={car:['https://routing.openstreetmap.de/routed-car','https://router.project-osrm.org'],bike:['https://routing.openstreetmap.de/routed-bike'],walk:['https://routing.openstreetmap.de/routed-foot']};
@@ -334,34 +359,33 @@ async function rays(isTime,total,outline){
    if(best===0)best=Math.min(rmax/NR*.3,isTime?lim/3600*VMAX[mode]*1.6:lim/1000);
    rings[fi].push(turf.destination(c,best,b*360/NB).geometry.coordinates)})}
  drawPolys(rings.map(r=>turf.polygon([[...r,r[0]]])).reverse(),fr.slice().reverse().map(f=>lab(total*f,isTime)),outline);
- msg(`Done. Traced from real road routes to ${pts.length} points around you. Normal speeds, no live traffic.`)}
+ note(`Done. Traced from real road routes to ${pts.length} points around you. Normal speeds, no live traffic.`)}
+
 
 function drawPolys(rings,labs,outline){
- rings.forEach((p,i)=>L.geoJSON(p,{style:{color:RING[i],weight:i?1.5:3,dashArray:outline&&i?'4 6':null,fillColor:RING[i],fillOpacity:outline?0:.22,className:'band'}}).bindTooltip(esc(labs[i])).addTo(layers));
- fit(L.geoJSON(rings[0]).getBounds());
+ rings.forEach((p,i)=>L.geoJSON(p,{style:{color:RING[i],weight:i?1.5:3,dashArray:outline&&i?'4 6':null,fillColor:RING[i],fillOpacity:outline?0:.22}}).bindTooltip(esc(labs[i])).addTo(layers));
  const far=Math.max(...turf.coordAll(rings[0]).map(p=>turf.distance([start.lon,start.lat],p)));
  const a=turf.area(rings[0])/1e6,ua=metric()?a:a/2.58999;
- statsBox([[`${ua>=1000?Math.round(ua).toLocaleString():ua.toFixed(1)} sq ${metric()?'km':'mi'}`,RT>1?'area of turnaround points':'area reachable'],[fmtD(far),'farthest point, straight line']],labs.slice().reverse(),RING.slice().reverse())}
+ statsBox([[`${ua>=1000?Math.round(ua).toLocaleString():ua.toFixed(1)} sq ${metric()?'km':'mi'}`,RT>1?'area of turnaround points':'area reachable'],[fmtD(far),'farthest point, straight line']],labs.slice().reverse(),RING.slice().reverse());
+ fit(L.geoJSON(rings[0]).getBounds())}
 function statsBox(items,labs,colors){
- $('out').innerHTML=`<div class="stats">${items.map(([b,s])=>`<div class="stat"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('')}</div>`+
- (RT>1?`<p class="note">Round trip: you can go anywhere shown and come back the same way within your total.</p>`:'')+
- `<div class="legend">${labs.map((l,i)=>`<span><i style="background:${colors[i]}"></i>${esc(l)}</span>`).join('')}</div>`}
+ cards([`<div class="c"><div class="stats">${items.map(([b,s])=>`<div><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join('')}</div>`+
+ `<div class="legend">${labs.map((l,i)=>`<span><i style="background:${colors[i]}"></i>${esc(l)}</span>`).join('')}</div>`+
+ `<p class="nt">${RT>1?'Round trip: go anywhere shown and come back the same way within your total.':''}</p></div>`])}
 
 /* ---------- loops ---------- */
-let loopSeed=Math.random()*360,loopRes=[];
+let loopSeed=Math.random()*360,loopRes=[],selLoop=0,loopB=null;
 async function loops(shuffle){
- const b=budget();if(shuffle)loopSeed=(loopSeed+47+Math.random()*60)%360;
+ const b=budget();loopB=b;if(shuffle)loopSeed=(loopSeed+47+Math.random()*60)%360;
  const target=b.val,c=[start.lon,start.lat],opts=LOOP_OPTS[M().costing];
  const meas=r=>b.isTime?r.s/60:r.km;
- // first guess of circle radius (km): loop length ≈ 2πR × road factor
  const kmTarget=b.isTime?target/60*(M().mph*1.609344)*.8:target;
- loopRes=[];renderLoops(b);
+ loopRes=[];selLoop=0;
  for(let n=0;n<3;n++){
   const dir=(loopSeed+n*120)%360;let R=kmTarget/(2*Math.PI*1.3),best=null;
   for(let it=0;it<3;it++){
    msg(`Planning loop ${n+1} of 3${it?' (fine-tuning length)':''}…`);
    const center=turf.destination(c,R,dir).geometry.coordinates;
-   // waypoints sit on the far side of the circle, so the route leaves one way and returns another
    const pts=[0,1,2].map(i=>turf.destination(center,R,(dir-90+i*90+360)%360).geometry.coordinates);
    let r;try{r=await route([{lat:start.lat,lon:start.lon},...pts.map(p=>({lat:p[1],lon:p[0],type:'through'})),{lat:start.lat,lon:start.lon}],opts)}
    catch(e){try{r=await route([{lat:start.lat,lon:start.lon},...pts.map(p=>({lat:p[1],lon:p[0]})),{lat:start.lat,lon:start.lon}],opts)}catch(e2){break}}
@@ -369,58 +393,55 @@ async function loops(shuffle){
    if(!best||err<best.err)best={...r,err};
    if(err<.08)break;
    R*=Math.max(.4,Math.min(2.2,target/Math.max(meas(r),.01)))}
-  if(best){best.overlap=overlap(best.pts);loopRes.push(best);renderLoops(b)}}
+  if(best){best.overlap=overlap(best.pts);loopRes.push(best);renderLoops(false)}}
  if(!loopRes.length)throw new Error('Couldn\'t build a loop here. Try moving the start onto a road or changing the length.');
- busy=false;selLoop=Math.min(selLoop,loopRes.length-1);renderLoops(b);busy=true}
+ msg('');renderLoops(true)}
 function overlap(pts){const seen=new Set();let dup=0;for(const p of pts){const k=p[0].toFixed(4)+','+p[1].toFixed(4);if(seen.has(k))dup++;else seen.add(k)}return dup/pts.length}
-let selLoop=0;
-function renderLoops(b){
- layers.clearLayers();
- loopRes.forEach((r,i)=>L.polyline(r.pts,{color:i===selLoop?'#ff6f59':'#00463c',weight:i===selLoop?6:3,opacity:i===selLoop?.95:.35}).on('click',e=>{L.DomEvent.stopPropagation(e);selLoop=i;renderLoops(b)}).addTo(layers));
- if(loopRes[selLoop]){fit(L.polyline(loopRes[selLoop].pts).getBounds());const r=loopRes[selLoop];if(!busy)msg(`Loop ${selLoop+1} of ${loopRes.length}: ${fmtD(r.km)} · ${fmtT(r.s/60)}. Tap another line on the map, or Options for the list.`)}
- const m=M();
- $('out').innerHTML=`<div class="loops">${loopRes.map((r,i)=>{const gm=`https://www.google.com/maps/dir/?api=1&origin=${start.lat},${start.lon}&destination=${start.lat},${start.lon}&waypoints=${r.wps.map(p=>p[1].toFixed(5)+','+p[0].toFixed(5)).join('%7C')}&travelmode=${m.gm}`;
-  return `<button type="button" class="ghost loop" data-i="${i}" aria-pressed="${i===selLoop}"><b>Loop ${i+1} · ${esc(fmtD(r.km))}</b><small>${esc(fmtT(r.s/60))} at normal ${m.id==='car'?'driving':m.id==='bike'?'riding':'walking'} pace${r.overlap>.25?' · some back-and-forth':''}</small><a class="gm" href="${gm}" target="_blank" rel="noopener">Open in Google Maps</a></button>`}).join('')}</div>`+
-  (loopRes.length?`<div class="btns" style="grid-template-columns:1fr"><button type="button" class="ghost" id="shuffle">Show different loops</button></div>`:'');
- for(const el of document.querySelectorAll('.loop'))el.addEventListener('click',e=>{if(e.target.closest('a'))return;selLoop=+el.dataset.i;renderLoops(b)});
- const sh=$('shuffle');if(sh)sh.addEventListener('click',async()=>{if(busy)return;busy=true;sh.disabled=true;selLoop=0;try{await loops(true);setMin(true)}catch(err){msg(err.message,1)}busy=false})}
+function drawLoopLines(){layers.clearLayers();
+ loopRes.forEach((r,i)=>{if(i!==selLoop)L.polyline(r.pts,{color:'#00463c',weight:4,opacity:.35}).on('click',e=>{L.DomEvent.stopPropagation(e);showCard(i)}).addTo(layers)});
+ const r=loopRes[selLoop];if(r){L.polyline(r.pts,{color:'#fff',weight:9,opacity:.9}).addTo(layers);L.polyline(r.pts,{color:'#ff6f59',weight:5}).addTo(layers);fit(L.polyline(r.pts).getBounds())}
+ for(const [i,c] of [...$('cards').children].entries())c.classList.toggle('sel',i===selLoop)}
+function renderLoops(final){const m=M();
+ const list=loopRes.map((r,i)=>{const gm=`https://www.google.com/maps/dir/?api=1&origin=${start.lat},${start.lon}&destination=${start.lat},${start.lon}&waypoints=${r.wps.map(p=>p[1].toFixed(5)+','+p[0].toFixed(5)).join('%7C')}&travelmode=${m.gm}`;
+  return `<div class="c"><h2>Loop ${i+1} · ${esc(fmtD(r.km))}</h2><p>${esc(fmtT(r.s/60))} at normal ${m.verb} pace${r.overlap>.25?' · some back-and-forth':''}</p><div class="acts"><a class="main" href="${gm}" target="_blank" rel="noopener">Open in Google Maps</a></div></div>`});
+ if(final)list.push(`<div class="c"><h2>Not quite right?</h2><p>Try three new loops in other directions.</p><div class="acts"><button type="button" class="main" id="shuffle">Show different loops</button></div></div>`);
+ cards(list,i=>{if(i<loopRes.length&&i!==selLoop){selLoop=i;drawLoopLines()}});
+ drawLoopLines();
+ const sh=$('shuffle');if(sh)sh.addEventListener('click',async()=>{if(busy)return;busy=true;sh.disabled=true;layers.clearLayers();try{await loops(true)}catch(err){msg(err.message,1)}busy=false})}
 
 /* ---------- draw ---------- */
-let stops=[],legs=[];// legs[i] = {pts,km,s} from stop i to stop i+1 (stop 0 = start)
+let stops=[],legs=[];
 function clearDraw(){stops=start?[[start.lat,start.lon]]:[];legs=[];redrawAll()}
 async function addStop(ll){
- if(!stops.length)stops=[[start.lat,start.lon]];
- const from=stops[stops.length-1],to=[ll.lat,ll.lng];busy=true;msg($('follow').checked?'Following roads…':'');
- try{legs.push(await makeLeg(from,to));stops.push(to);busy=false;redrawAll()}catch(e){msg(e.message+' Try tapping closer to a road or path.',1)}
- busy=false}
+ const from=stops[stops.length-1]||[start.lat,start.lon],to=[ll.lat,ll.lng];busy=true;if($('follow').checked)msg('Following roads…');
+ try{legs.push(await makeLeg(from,to));if(!stops.length)stops=[[start.lat,start.lon]];stops.push(to);msg('')}catch(e){msg(e.message+' Try tapping closer to a road or path.',1)}
+ busy=false;redrawAll()}
 async function makeLeg(a,b){
  if(!$('follow').checked){const km=turf.distance([a[1],a[0]],[b[1],b[0]]);return{pts:[a,b],km,s:km/(M().mph*1.609344)*3600,straight:true}}
  return await route([{lat:a[0],lon:a[1]},{lat:b[0],lon:b[1]}])}
 function redrawAll(){if(tool!=='draw')return;layers.clearLayers();
- legs.forEach(l=>L.polyline(l.pts,{color:'#ff6f59',weight:5,opacity:.95,dashArray:l.straight?'6 8':null}).addTo(layers));
+ legs.forEach(l=>{L.polyline(l.pts,{color:'#fff',weight:8,opacity:.85}).addTo(layers);L.polyline(l.pts,{color:'#ff6f59',weight:5,dashArray:l.straight?'6 8':null}).addTo(layers)});
  stops.slice(1).forEach((p,i)=>L.circleMarker(p,{radius:6,color:'#00463c',weight:2,fillColor:'#fff',fillOpacity:1}).bindTooltip('Stop '+(i+1)).addTo(layers));
  drawTotals()}
-function drawTotals(){const km=legs.reduce((a,l)=>a+l.km,0),s=legs.reduce((a,l)=>a+l.s,0);
- const looped=stops.length>2&&stops[stops.length-1][0]===stops[0][0]&&stops[stops.length-1][1]===stops[0][1];
- if(legs.length&&!busy)msg(`${looped?'Loop':'Route'}: ${fmtD(km)} · ${fmtT(s/60)}`);
- $('dOut').innerHTML=legs.length?`<div class="stats"><div class="stat"><b>${esc(fmtD(km))}</b><span>${looped?'loop distance':'route distance'}</span></div><div class="stat"><b>${esc(fmtT(s/60))}</b><span>${M().id==='car'?'driving':M().id==='bike'?'riding':'walking'} time</span></div></div>`+
-  (looped?'':`<p class="note">Back to start would make it a loop.</p>`):`<p class="note">${start?'Tap the map to add your first stop.':'Tap the map to set where you start.'}</p>`}
+function drawTotals(){if(tool!=='draw')return;const km=legs.reduce((a,l)=>a+l.km,0),s=legs.reduce((a,l)=>a+l.s,0);
+ const last=stops[stops.length-1],looped=stops.length>2&&last[0]===stops[0][0]&&last[1]===stops[0][1];
+ cards([legs.length?`<div class="c"><div class="stats"><div><b>${esc(fmtD(km))}</b><span>${looped?'loop distance':'route distance'}</span></div><div><b>${esc(fmtT(s/60))}</b><span>${M().verb} time</span></div></div><p>${looped?'Loop closed.':'Keep tapping to add stops. Close loop takes you back to the start.'}</p></div>`
+  :`<div class="c"><h2>Draw a route</h2><p>${start?'Tap the map to add stops. It follows roads and paths from your start.':'Tap the map to set where you start.'}</p></div>`])}
 $('dUndo').addEventListener('click',()=>{if(busy||!legs.length)return;legs.pop();stops.pop();redrawAll()});
 $('dClear').addEventListener('click',()=>{if(!busy)clearDraw()});
 $('dHome').addEventListener('click',()=>{if(busy||!start||stops.length<2)return;addStop({lat:start.lat,lng:start.lon})});
-$('follow').addEventListener('change',()=>{msg($('follow').checked?'New stops will follow roads and paths.':'New stops will connect in straight lines.')});
 
 /* ---------- restore ---------- */
 {const v=load('mode');if(MODES.some(m=>m.id===v))mode=v}
 {const v=load('tool');if(['reach','loop','draw'].includes(v))tool=v}
 trip=load('trip')==='rt'?'rt':'ow';
-if(load('amt'))$('amt').value=load('amt');if(load('unit'))$('unit').value=load('unit');
+if(load('amt'))$('amt').value=load('amt');{const u=load('unit');if(['min','hr','mi','km'].includes(u))$('unit').value=u}
 if(load('view'))$('view').value=load('view');
 $('tmode').value=load('tmode')||'tt';$('tkey').value=load('tkey')||'';$('follow').checked=load('follow')!=='0';
 {const p=load('tpw');if(p)unlock(p,true)}
 sync();
 try{const s=JSON.parse(load('start'));if(s&&isFinite(s.lat))setStart(s.lat,s.lon,s.label,true)}catch(e){}
-if(tool==='draw')clearDraw();
+if(!start){hint();if(tool==='draw')drawTotals()}
 }
 </script>
 </body>
